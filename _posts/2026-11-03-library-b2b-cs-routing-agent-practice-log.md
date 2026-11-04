@@ -3,6 +3,7 @@ title: "도서관 장비 B2B 고객지원 라우팅 에이전트"
 date: 2026-11-03 15:20:00 +0900
 categories: [AI, 실습]
 tags: [langgraph, claude-code, openai, streamlit, 라우팅, 가드레일, 평가셋, b2b, 학습일지]
+mermaid: true
 description: "AIFFEL 노드 「라우팅 에이전트 만들기」 과제로, 도서관에 장비·소프트웨어를 납품하는 회사의 고객지원 챗봇을 만들고 두 지표로 측정한 학습일지입니다."
 ---
 
