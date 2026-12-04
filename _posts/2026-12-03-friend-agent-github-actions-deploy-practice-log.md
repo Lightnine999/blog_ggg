@@ -4,7 +4,7 @@ date: 2026-12-03 23:00:00 +0900
 categories: [AI, 실습]
 tags: [github-actions, ci-cd, cloud-run, workload-identity-federation, claude-code, 학습일지]
 mermaid: true
-description: "AI 친구 에이전트 서비스(friend-agent)에 PR을 머지하면 Cloud Run으로 자동 배포되는 워크플로를 붙였다. 키 파일 없이 Workload Identity Federation으로 권한을 주고, 일부러 망가뜨린 변경 두 개를 머지해 Revert PR로 되돌렸고, 다른 저장소에서는 배포가 막히는 것도 확인했다."
+description: "AI 친구 에이전트 서비스(friend-agent)에 PR을 머지하면 Cloud Run으로 자동 배포되는 워크플로를 붙였다. 키 파일 없이 Workload Identity Federation으로 권한을 주고, 일부러 망가뜨린 변경 두 개를 머지해 Revert PR로 되돌렸고, 다른 저장소에서는 배포가 막히는 것, 감사 로그에 배포 주체가 남는 것도 확인했다."
 ---
 
 "AI 서비스 인 프로덕션" 과정의 "GitHub Actions로 자동 배포하기" 노드 실습이다. 앞 실습에서 손으로 Cloud Run에 올려 둔 AI 친구 에이전트 서비스(friend-agent, 화면 이름은 "하루친구")를, 이번에는 **PR을 머지하면 사람이 명령을 치지 않아도 배포되게** 바꿨다. 배포 권한은 서비스 계정 키 파일 없이 Workload Identity Federation(WIF)으로 주었고, 일부러 잘못된 변경 두 개를 머지해서 자동 배포가 무엇을 막고 무엇을 그대로 내보내는지 확인했다.
@@ -22,6 +22,8 @@ description: "AI 친구 에이전트 서비스(friend-agent)에 PR을 머지하�
 | 6. 문제와 되돌리기 | 자동 배포가 막는 변경과 못 막는 변경은 | 시작하지 않는 변경(#4→#5), 시작은 되지만 틀린 변경(#6→#7)을 머지하고 Revert PR로 되돌렸다 |
 | 7. 추가 과제 1 | 기능 추가도 그대로 자동 배포되나 | 입력창 아래에 배포 커밋 번호를 보여 주는 PR(#8)을 머지하고 화면에서 확인했다 |
 | 7. 추가 과제 2 | 다른 저장소에서 같은 워크플로를 돌리면 배포되나 | 연습용 저장소에서 푸시했더니 공급자 조건에서 인증이 거절됐다. 서비스는 그대로였다 |
+| 7. 추가 과제 3 | 누가 배포했는지 나중에 알 수 있나 | 감사 로그에서 배포 서비스 계정과 그 뒤의 저장소·브랜치를 찾았다 |
+| 7. 추가 과제 4 | 자동 배포를 만드는 다른 방법은 | CD 방법 여섯 가지를 표로 비교했다 |
 | 8. 정리와 회고 | 오늘 만든 파이프라인의 빈칸은 | 이 글의 정리 절 |
 
 ## 꼭 필요했던 핵심
@@ -254,6 +256,42 @@ Cloud Run 쪽도 확인했다. 새 빌드 기록이 없었고, 트래픽은 기�
 
 `gh` 토큰에 저장소 삭제 권한(`delete_repo`)이 없어서, 내가 터미널에서 `gh auth refresh -h github.com -s delete_repo`로 권한을 추가하고 브라우저에서 승인했다. 그다음 Claude Code가 그 저장소 하나만 지웠고, 조회가 "Could not resolve to a Repository"로 실패하는 것으로 삭제를 확인했다. 쓰고 난 삭제 권한은 `-r delete_repo`로 다시 뺐다.
 
+### 10단계 · 누가 배포했는지 감사 로그로 추적 (교안 7단원 과제 3)
+
+다음 날 이어서 했다.
+
+> 남은 과제 2-4 진행
+
+Claude Code는 과제 2가 이미 끝난 것을 확인하지 않고 같은 방법으로 한 번 더 돌렸다. 결과는 9단계와 같았다. 과제 3은 읽기 전용 조회라 아무것도 바꾸지 않는다.
+
+```bash
+gcloud logging read \
+  'protoPayload.serviceName="run.googleapis.com" AND logName:"cloudaudit.googleapis.com%2Factivity"' \
+  --freshness 10d --limit 12 --format json
+```
+
+| 배포 방식 | `principalEmail` | `serviceAccountDelegationInfo` |
+| --- | --- | --- |
+| 머지로 자동 배포 | `github-deployer` 서비스 계정 | `.../workloadIdentityPools/github/subject/repo:Lightnine999@<숫자>/friend-agent@<숫자>:ref:refs/heads/main` |
+| 사람 계정으로 `gcloud run deploy` | 내 Google 계정 | 비어 있음 |
+
+사람 계정 쪽 기록은 같은 프로젝트의 다른 서비스를 `gcloud run deploy`로 만든 것이었다. 자동 배포는 배포 계정 뒤에 어느 저장소의 어느 브랜치였는지까지 남는다. 같은 로그의 `callerSuppliedUserAgent`에는 어떤 도구로 호출했는지도 남아 있었다.
+
+### 11단계 · 다른 CD 방법 비교 (교안 7단원 과제 4)
+
+| 방법 | 실행하는 곳 | 배포 순서가 적힌 곳 | Google Cloud 권한 | 승인·단계별 배포 |
+| --- | --- | --- | --- | --- |
+| GitHub Actions + WIF (이번) | GitHub 러너 | 워크플로 파일 | OIDC 토큰으로 서비스 계정 가장 | 워크플로에 직접 적는다 |
+| Cloud Run 지속적 배포 | Cloud Build | `cloudbuild.yaml`과 트리거 | 빌드 서비스 계정 | 빌드 단계에 테스트, 트리거 승인 |
+| Cloud Deploy | Cloud Deploy와 Cloud Build | 전달 파이프라인 설정 | Google Cloud 안의 실행 계정 | 대상별 승인, 카나리 |
+| GitLab CI/CD | GitLab 러너 | `.gitlab-ci.yml` | WIF (`id_tokens`) | 수동 승인, 환경 |
+| Argo CD | 쿠버네티스 클러스터 | 저장소의 매니페스트 | 클러스터 안에서 동작 | 동기화 정책, Argo Rollouts |
+| Vercel | Vercel 빌드 서버 | 프로젝트 설정 | Google Cloud에 배포하지 않음 | 미리보기, 승격 |
+
+웹에서 확인한 것은 [Cloud Build 가격](https://cloud.google.com/build/pricing), [Cloud Deploy 가격](https://cloud.google.com/deploy/pricing), [GitLab의 WIF 설정](https://docs.gitlab.com/ci/cloud_services/google_cloud/)이다. Argo CD와 Vercel 줄, Cloud Build 트리거의 승인 설명은 이번에 따로 확인하지 않았다.
+
+지금 방식을 바꾼다면, Cloud Build 트리거는 WIF 설정이 필요 없어지는 대신 코드 리뷰(GitHub)와 배포 기록(Google Cloud)이 두 곳으로 나뉜다. Cloud Deploy는 승인과 카나리가 생기지만 서비스 하나에는 배울 것이 많다. Argo CD는 쿠버네티스가 전제라 이 Cloud Run 서비스에는 맞지 않는다.
+
 ## 두 사고 정리 (교안 6단원 표)
 
 | 변경 | Actions 결과 | 사용자에게 보인 것 | 원인을 찾은 곳 | 되돌린 방법과 걸린 시간 |
@@ -278,7 +316,6 @@ Cloud Run 쪽도 확인했다. 새 빌드 기록이 없었고, 트래픽은 기�
 
 - 각 단원 퀴즈와 6단원·8단원 주관식은 내가 직접 써야 한다. 학습 사이트의 "다음" 버튼도 아직이다.
 - 4·5단원의 콘솔 확인(공급자 속성 조건 화면, 서비스 계정 키 탭, 리비전 보안 탭, Cloud Build 기록의 서비스 계정)은 명령으로만 확인했고 화면에서는 보지 않았다.
-- 7단원 과제 3(감사 로그로 배포 주체 추적), 4(다른 CD 방법 조사)는 하지 않았다.
 - 같은 프로젝트의 다른 연습 서비스 `hello`는 여전히 기본 서비스 계정(Editor)으로 돈다. 이번 실습 범위 밖이라 건드리지 않았다.
 - 저장소가 서버 메모리라서 배포할 때마다 대화·기억·약속이 지워진다.
 
@@ -289,4 +326,5 @@ Cloud Run 쪽도 확인했다. 새 빌드 기록이 없었고, 트래픽은 기�
 - 서비스 계정은 실행·빌드·배포로 나누고, 권한은 오류에 나온 일 하나만큼, 대상 하나에만 준다.
 - "Actions 초록"은 "앱이 시작했다"까지만 보장한다. 틀린 동작은 테스트가 없으면 사용자가 먼저 발견한다.
 - 되돌리기도 main 직접 푸시가 아니라 Revert PR로 한다.
+- 감사 로그를 보면 자동 배포는 배포 계정과 저장소·브랜치까지 거슬러 올라갈 수 있다.
 - 배포 결과는 Actions 로그 → Cloud Run 리비전 → `/version` 커밋 SHA 순서로 이어서 확인한다.
