@@ -4,7 +4,7 @@ date: 2026-12-03 23:00:00 +0900
 categories: [AI, 실습]
 tags: [github-actions, ci-cd, cloud-run, workload-identity-federation, claude-code, 학습일지]
 mermaid: true
-description: "AI 친구 에이전트 서비스(friend-agent)에 PR을 머지하면 Cloud Run으로 자동 배포되는 워크플로를 붙였다. 키 파일 없이 Workload Identity Federation으로 권한을 주고, 일부러 망가뜨린 변경 두 개를 머지해 Revert PR로 되돌렸다."
+description: "AI 친구 에이전트 서비스(friend-agent)에 PR을 머지하면 Cloud Run으로 자동 배포되는 워크플로를 붙였다. 키 파일 없이 Workload Identity Federation으로 권한을 주고, 일부러 망가뜨린 변경 두 개를 머지해 Revert PR로 되돌렸고, 다른 저장소에서는 배포가 막히는 것도 확인했다."
 ---
 
 "AI 서비스 인 프로덕션" 과정의 "GitHub Actions로 자동 배포하기" 노드 실습이다. 앞 실습에서 손으로 Cloud Run에 올려 둔 AI 친구 에이전트 서비스(friend-agent, 화면 이름은 "하루친구")를, 이번에는 **PR을 머지하면 사람이 명령을 치지 않아도 배포되게** 바꿨다. 배포 권한은 서비스 계정 키 파일 없이 Workload Identity Federation(WIF)으로 주었고, 일부러 잘못된 변경 두 개를 머지해서 자동 배포가 무엇을 막고 무엇을 그대로 내보내는지 확인했다.
@@ -21,6 +21,7 @@ description: "AI 친구 에이전트 서비스(friend-agent)에 PR을 머지하�
 | 5. 머지하면 배포되는 워크플로 | 머지 한 번이 어디까지 이어지나 | `deploy.yml` PR(#3) 머지가 첫 자동 배포가 됐다. 기본 계정의 키 읽기 권한을 회수했다 |
 | 6. 문제와 되돌리기 | 자동 배포가 막는 변경과 못 막는 변경은 | 시작하지 않는 변경(#4→#5), 시작은 되지만 틀린 변경(#6→#7)을 머지하고 Revert PR로 되돌렸다 |
 | 7. 추가 과제 1 | 기능 추가도 그대로 자동 배포되나 | 입력창 아래에 배포 커밋 번호를 보여 주는 PR(#8)을 머지하고 화면에서 확인했다 |
+| 7. 추가 과제 2 | 다른 저장소에서 같은 워크플로를 돌리면 배포되나 | 연습용 저장소에서 푸시했더니 공급자 조건에서 인증이 거절됐다. 서비스는 그대로였다 |
 | 8. 정리와 회고 | 오늘 만든 파이프라인의 빈칸은 | 이 글의 정리 절 |
 
 ## 꼭 필요했던 핵심
@@ -228,6 +229,31 @@ fetch("/version").then(r => r.json()).then(v => {
 
 배포가 1분 22초 만에 성공했다. 새 리비전이 트래픽 100%를 받았고, `/version`의 커밋이 머지 커밋과 같았다. 강력 새로고침한 화면 아래에 `버전 72bc942`가 보였다.
 
+### 9단계 · 다른 저장소에서 배포 시도 (교안 7단원 과제 2)
+
+> 7단원 과제 2도 진행해줘
+
+질문은 "같은 워크플로를 내 다른 저장소에 두면 배포가 되나"다. 연습용 비공개 저장소 `friend-agent-deploy-test`를 새로 만들고, `deploy.yml`을 원본과 바이트까지 같게(`cmp`로 확인) 넣었다. 저장소 변수 다섯 개도 friend-agent와 같은 값으로 넣었다. 다른 점은 저장소 이름 하나뿐이다.
+
+main에 푸시하자 워크플로가 돌았고 9초 만에 실패했다.
+
+| 단계 | 결과 |
+| --- | --- |
+| 코드 내려받기 | success |
+| Google Cloud 인증 (`auth@v3`) | failure |
+| Cloud Run 배포 | skipped |
+| 배포 주소 출력 | skipped |
+
+인증 단계 로그에는 `unauthorized_client`와 "The given credential is rejected by the attribute condition."이 남았다. 토큰에 든 저장소 이름이 공급자 조건 `assertion.repository=='Lightnine999/friend-agent'`과 달라서, 두 번의 검사 중 첫 번째(공급자 조건)에서 바로 막힌 것이다. 두 번째 검사인 `github-deployer` 권한 연결까지는 가지도 않았다.
+
+Cloud Run 쪽도 확인했다. 새 빌드 기록이 없었고, 트래픽은 기존 리비전에 100% 그대로였다. `/version`도 여전히 `72bc942`였다. 워크플로 파일과 변수를 그대로 복사해도 저장소가 다르면 배포 권한이 따라오지 않는다.
+
+확인이 끝난 뒤 연습용 저장소를 지웠다.
+
+> 네, 지워 줘
+
+`gh` 토큰에 저장소 삭제 권한(`delete_repo`)이 없어서, 내가 터미널에서 `gh auth refresh -h github.com -s delete_repo`로 권한을 추가하고 브라우저에서 승인했다. 그다음 Claude Code가 그 저장소 하나만 지웠고, 조회가 "Could not resolve to a Repository"로 실패하는 것으로 삭제를 확인했다. 쓰고 난 삭제 권한은 `-r delete_repo`로 다시 뺐다.
+
 ## 두 사고 정리 (교안 6단원 표)
 
 | 변경 | Actions 결과 | 사용자에게 보인 것 | 원인을 찾은 곳 | 되돌린 방법과 걸린 시간 |
@@ -245,13 +271,14 @@ fetch("/version").then(r => r.json()).then(v => {
 | `docs/wif-setup.md`대로 하면 STS API를 켜는 단계가 없다 | 교안 4단원 명령에는 `sts.googleapis.com`이 있지만 문서에는 빠져 있다 | 교안 명령대로 API 네 개를 켰다 |
 | 첫 사고 때 Actions 오류 문구가 포트 8080을 말함 | 앱이 키를 못 찾고 바로 종료하니 Cloud Run은 포트를 못 열었다고만 보고한다 | 원인은 Cloud Run 로그에서 확인 |
 | 긴 `gh run watch` 명령이 중간에 끊김 (두 번) | 명령 하나에 PR 생성·머지·대기를 몰아 넣어 오래 걸렸다 | 상태를 조회만 해서 이어 갔다. 이후 명령을 나누고 대기 시간을 넉넉히 줬다 |
+| 연습용 저장소 삭제가 권한 부족으로 안 됨 | `gh` 토큰에 `delete_repo` 권한이 없었다. 처음 받은 기기 코드는 승인 전에 만료됐다 | `gh auth refresh -s delete_repo`를 다시 실행해 바로 승인하고, 지운 뒤 `-r delete_repo`로 권한을 뺐다 |
 | 커밋 이메일 | 공개 저장소라 계정 이메일이 기록에 남으면 안 된다 | 작성자·커미터 모두 GitHub noreply 주소로 커밋 |
 
 ## 아직 남은 것
 
 - 각 단원 퀴즈와 6단원·8단원 주관식은 내가 직접 써야 한다. 학습 사이트의 "다음" 버튼도 아직이다.
 - 4·5단원의 콘솔 확인(공급자 속성 조건 화면, 서비스 계정 키 탭, 리비전 보안 탭, Cloud Build 기록의 서비스 계정)은 명령으로만 확인했고 화면에서는 보지 않았다.
-- 7단원 과제 2(다른 저장소에서 배포 시도), 3(감사 로그로 배포 주체 추적), 4(다른 CD 방법 조사)는 하지 않았다.
+- 7단원 과제 3(감사 로그로 배포 주체 추적), 4(다른 CD 방법 조사)는 하지 않았다.
 - 같은 프로젝트의 다른 연습 서비스 `hello`는 여전히 기본 서비스 계정(Editor)으로 돈다. 이번 실습 범위 밖이라 건드리지 않았다.
 - 저장소가 서버 메모리라서 배포할 때마다 대화·기억·약속이 지워진다.
 
