@@ -4,7 +4,7 @@ date: 2026-12-07 11:50:00 +0900
 categories: [AI, 실습]
 tags: [docker, dockerfile, cloud-run, tesseract, ocr, claude-code, 학습일지]
 mermaid: true
-description: "로컬에서는 사진 속 글자를 읽는데 staging에서만 실패하는 OCR 기능을, Dockerfile로 실행 환경을 적어 staging과 production에 같은 방식으로 배포했다. 이미지와 컨테이너 실험, Dockerfile 검토, 빌드 로그 확인까지 단계별 프롬프트와 결과를 기록했다."
+description: "로컬에서는 사진 속 글자를 읽는데 staging에서만 실패하는 OCR 기능을, Dockerfile로 실행 환경을 적어 staging과 production에 같은 방식으로 배포하고 OCR을 켰다. 이미지와 컨테이너 실험, Dockerfile 검토, 빌드 로그 확인까지 단계별 프롬프트와 결과를 기록했다."
 ---
 
 "AI 서비스 인 프로덕션" 과정의 "Dockerfile로 실행 환경 정하기" 노드 실습이다. 앞 실습({% post_url 2026-12-03-friend-agent-github-actions-deploy-practice-log %})에서 main에 머지하면 Cloud Run으로 자동 배포되도록 만든 AI 친구 에이전트 서비스(friend-agent)에, 사진 속 글자를 읽는 OCR 기능을 붙인 상황에서 시작한다. 교안의 문제는 이렇다. 로컬에서 켜면 잘 읽히는데 staging에서 켜면 "사진에서 글자를 읽는 프로그램이 서버에 없습니다"라는 안내가 뜬다. 코드는 한 글자도 다르지 않다.
@@ -231,6 +231,22 @@ PR #12(staging → main)를 병합하면 production 배포가 승인 대기로 �
 
 이 배포에서는 `OCR_ENABLED`를 추가하지 않았다. 교안은 배포가 끝난 뒤에 켜라고 하며, 먼저 켜면 tesseract가 없는 예전 이미지에서 사진 버튼만 보이기 때문이다.
 
+### 10단계 · production에서 OCR 켜기 (교안 6단원 마무리)
+
+> 네, 추가해 주세요
+
+켜기 전에 Claude Code가 서비스의 환경변수 이름만 먼저 보여 줬다(`LLM_API_KEY`는 비밀값 연결, `LLM_PROVIDER`, `COMMIT_SHA`, `ENV`). 그다음 staging과 같은 방식으로 `--update-env-vars OCR_ENABLED=true` 하나만 추가했다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 환경변수 | 기존 네 개 그대로 + `OCR_ENABLED` |
+| 리비전 | 새 리비전이 트래픽 100%. 이전 리비전은 남아 있다 |
+| `/health`, `/version` | 200, `commit`은 그대로 `91c01b5`, `env`는 `production` |
+| 예시 사진 `/api/ocr` | HTTP 200, 일정 세 줄과 제목, 문의 줄까지 읽힘 |
+| staging과 비교 | 같은 사진의 응답이 바이트까지 같다 |
+
+로컬 컨테이너 결과는 이미 컨테이너를 지운 뒤라 이번 비교에서 빠졌다.
+
 ## 막혔던 것
 
 | 겪은 일 | 원인 | 해결 |
@@ -247,7 +263,7 @@ PR #12(staging → main)를 병합하면 production 배포가 승인 대기로 �
 
 ## 아직 남은 것
 
-- production에 `OCR_ENABLED=true`를 추가하고, 로컬 컨테이너, staging, production 세 곳에서 같은 사진을 비교하기
+- 로컬 컨테이너까지 넣은 세 곳 비교(staging과 production은 같았고, 로컬 컨테이너는 다시 띄워야 한다)
 - 과제 3(시스템 패키지가 필요한 기능 하나 더 붙이기)
 - 주관식 퀴즈와 회고
 - `.env`를 만든 뒤 이미지 안에 `.env`가 없는지 다시 확인하기
