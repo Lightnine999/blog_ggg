@@ -7,7 +7,7 @@ mermaid: true
 description: "Dockerfile 노드를 팀 프로젝트 닷츠고의 사진 검사 워커에 대 보았다. 이미 들어가 있던 것은 정리하고, 교안대로 되지 않은 부분은 배포 없이 내 맥에서 직접 돌려 확인했다."
 ---
 
-Dockerfile 노드는 friend-agent로 먼저 끝냈다({% post_url 2026-12-07-friend-agent-dockerfile-practice-log %}). 이번에는 같은 교안을 팀 프로젝트 닷츠고에 대 보았다.
+Dockerfile 노드는 friend-agent로 먼저 끝냈다([앞 글]({% post_url 2026-12-07-friend-agent-dockerfile-practice-log %})). 이번에는 같은 교안을 팀 프로젝트 닷츠고에 대 보았다.
 
 > 교안에 있는 도커 활용을 우리 닷츠고에 테스트를 해보자.
 
