@@ -102,8 +102,8 @@ flowchart TB
   L3 --> L4[7층 라이브러리 설치<br/>2.8초]
   L4 --> L5[8층 코드 복사]
   L5 --> L6[9층 바이러스 목록 받기<br/>31.7초]
-  style L5 fill:#ffe9b3,stroke:#c98a00
-  style L6 fill:#ffd2cc,stroke:#c0392b
+  style L5 fill:#ffe9b3,stroke:#c98a00,color:#1a1a1a
+  style L6 fill:#ffd2cc,stroke:#c0392b,color:#1a1a1a
 ```
 
 여기서 교안과 다른 점이 보였다. 오래 걸리는 층은 위에, 자주 바뀌는 코드는 아래에 두라고 배웠다. 그런데 이 워커는 가장 오래 걸리는 "바이러스 목록 받기"가 코드 복사보다 아래에 있다.
