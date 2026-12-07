@@ -3,216 +3,186 @@ title: "닷츠고 사진 워커로 Dockerfile 노드 시험하기"
 date: 2026-12-07 13:30:00 +0900
 categories: [AI, 실습]
 tags: [docker, dockerfile, clamav, cloud-run, 닷츠고, claude-code, 학습일지]
-description: "Dockerfile 노드를 팀 프로젝트 닷츠고의 사진 검사 워커에 대 보았다. 이미 들어가 있던 것은 정리하고, 교안대로 되지 않은 부분은 배포 없이 내 맥에서 직접 돌려 본 출력으로 남겼다."
+mermaid: true
+description: "Dockerfile 노드를 팀 프로젝트 닷츠고의 사진 검사 워커에 대 보았다. 이미 들어가 있던 것은 정리하고, 교안대로 되지 않은 부분은 배포 없이 내 맥에서 직접 돌려 확인했다."
 ---
 
-Dockerfile 노드는 friend-agent로 먼저 끝냈다({% post_url 2026-12-07-friend-agent-dockerfile-practice-log %}). 그다음 같은 교안을 팀 프로젝트 닷츠고에도 해 볼 수 있는지 물었다.
+Dockerfile 노드는 friend-agent로 먼저 끝냈다({% post_url 2026-12-07-friend-agent-dockerfile-practice-log %}). 이번에는 같은 교안을 팀 프로젝트 닷츠고에 대 보았다.
 
 > 잠깐만! 지금 교안에 있던 걸 우리 닷츠고에 한번 테스트 가능한가?
 
-닷츠고에서 내가 만든 도커 이미지는 하나다. 커뮤니티에 올라온 사진을 백신(ClamAV)으로 검사하고 새 JPEG로 다시 만드는 사진 검사 워커다. 11월 21일부터 Cloud Run에서 돌고 있다. 왜 따로 떼어 올렸는지는 [닷츠고 배포 정리 글]({% post_url 2026-12-03-dotsgo-deploy-cloud-run-practice-log %})에 적었다.
+조건은 하나였다. 배포하지 않고 서버도 건드리지 않는다. 그래서 교안 6단원(다시 배포하기)은 빼고, 나머지는 모두 내 맥의 Docker Desktop에서만 했다. 명령 실행과 결과 정리는 Claude Code가 했고, 범위와 글에 넣을 내용은 내가 정했다. 서버 쪽 도커는 다른 팀원 담당이라 이 글에서는 뺐다.
 
-범위는 처음에 못 박았다.
+## 사진 검사 워커가 하는 일
 
-> 배포하지는 말고 이슈 있는 것들은 우리가 만든 대시보드로 오게 되어 있다는 내용만 넣어 주면 돼. 교안 내용으로 테스트 후 블로그 작성해서 제출만 할 거야. 배포를 하거나 서버를 건드려서는 안 돼.
+닷츠고에서 내가 만든 도커 이미지는 하나다. 커뮤니티에 올라온 사진을 백신으로 검사하고 새 사진으로 다시 만드는 **사진 검사 워커**다. 11월 21일부터 Cloud Run에서 돌고 있다.
 
-그래서 교안 6단원(다시 배포하기)은 하지 않았다. 나머지는 저장소 main에서 워커 폴더만 `git archive`로 임시 폴더에 꺼내, 내 맥의 Docker Desktop 안에서만 돌렸다. 비밀값은 그 자리에서 만든 시험용 값을 썼다. 명령 실행과 출력 정리는 Claude Code가 했고, 범위와 글에 넣을 것은 내가 정했다. 서버 쪽 도커는 다른 팀원 담당이라 뺐다. (프롬프트는 오타와 띄어쓰기만 고쳤다.)
+```mermaid
+flowchart LR
+  U[사용자가<br/>사진 올림] --> F[닷츠고 서버 함수]
+  F -->|사진 + 서명| W
+  subgraph W[사진 검사 워커 · 컨테이너 하나]
+    direction TB
+    V[백신 ClamAV<br/>바이러스 검사] --> R[사진을 새로 만들기<br/>위치 정보 지우기]
+  end
+  W -->|깨끗함 · 감염 · 사진 아님| F
+```
 
-## 닷츠고에 이미 들어가 있던 것
+서버 함수는 메모리와 실행 시간이 작아서 백신을 띄울 수 없다. 그래서 백신이 든 컨테이너를 따로 만들었다. 교안 1-2단원의 "서버에 없는 프로그램은 Dockerfile에 직접 적는다"를 이 워커는 처음부터 하고 있었다.
 
-교안이 Dockerfile에 요구한 것은 워커를 처음 만들 때 대부분 들어가 있었다.
+## 이미 닷츠고에 들어가 있던 것
 
-| 교안 | 닷츠고 사진 검사 워커 |
+교안 4단원 체크리스트로 워커의 Dockerfile을 읽어 봤다.
+
+| 교안이 요구한 것 | 닷츠고 워커 |
 | --- | --- |
-| 서버에 없는 프로그램은 Dockerfile에 적는다 | 백신 `clamav`, `clamav-daemon`, `clamav-freshclam`을 `apt-get`으로 설치. 서버 함수(메모리 256MB, CPU 2초)에서는 백신을 띄울 수 없어 컨테이너로 뺐다 |
-| 베이스 이미지 버전 고정 | `node:22-bookworm-slim` |
-| root가 아닌 사용자 | `USER worker` (uid 10001) |
-| `PORT` 환경변수 | `ENV PORT=8080`, 서버가 `process.env.PORT`를 읽음 |
-| 종료 신호를 앱이 직접 받게 | 맨 앞에 `tini`, 시작 스크립트 마지막 줄이 `exec node /app/server.mjs` |
-| 키는 이미지에 넣지 않는다 | 서명용 비밀값은 Secret Manager에서 실행할 때 넣음 |
-| Dockerfile이 있으면 소스 배포가 그걸로 빌드 | `gcloud run deploy --source`로 올려 Cloud Build가 이 Dockerfile로 빌드 (11월 21일) |
+| 필요한 프로그램을 Dockerfile에 적기 | 백신을 설치하는 줄이 있다 |
+| 베이스 이미지 버전 고정 | Node 22, Debian 12로 고정 |
+| root가 아닌 사용자로 실행 | 전용 사용자 `worker` |
+| 포트는 `PORT` 값으로 | 8080, `PORT`를 읽는다 |
+| 끄라는 신호를 앱이 직접 받기 | `tini`와 `exec`로 처리 |
+| 비밀값은 이미지에 넣지 않기 | 실행할 때 Secret Manager에서 넣는다 |
+| Dockerfile로 배포 | Cloud Run이 이 Dockerfile로 빌드한다 |
 
-운영 중 문제를 아는 길도 이미 있다. 11월 27일에 워커가 11시간 반 동안 사진을 전부 거부했는데, 서버 기록에만 남아서 아무도 몰랐다. 그날 팀 관리자 대시보드에 시스템 알림을 붙였다. 1분마다 도는 예약 작업이 워커에 준비됐는지 묻고, 정해진 횟수만큼 연달아 실패하면 대시보드에 뜬다.
+### 문제가 생기면 대시보드로 온다
 
-| 상황 | 대시보드 |
+운영 중인 워커에 문제가 생기면 팀 관리자 대시보드에 알림이 뜨게 해 두었다. 11월 27일에 워커가 11시간 반 동안 사진을 전부 거부했는데, 서버 기록에만 남아서 아무도 몰랐던 일이 있었다. 그날 붙였다.
+
+```mermaid
+flowchart LR
+  T[예약 작업<br/>1분마다 워커 확인] --> Q{연달아<br/>실패했나?}
+  Q -->|아니오| OK[조용히 넘어감]
+  Q -->|예| D[관리자 대시보드<br/>시스템 알림]
+  D --> FIX[사람이 확인하고 고침]
+  FIX -.->|다시 정상| AUTO[알림이 저절로 내려감]
+```
+
+대시보드에 뜨는 것은 이렇다.
+
+- 워커가 5분 넘게 답하지 않을 때
+- 워커 주소가 빠져 사진이 백신을 거치지 않을 때
+- 백신의 바이러스 목록이 3일 넘게 새로 받아지지 않을 때
+- 밀린 사진 검사를 연달아 처리하지 못할 때
+- 검사를 끝내지 못해 멈춘 사진이 있을 때
+
+워커는 새로 뜰 때 1-2분 동안 원래 답하지 못한다. 그래서 바로 알리지 않고, 5분 넘게 답이 없을 때부터 알린다.
+
+## 교안대로 안 된 것, 여기서 해 본 것
+
+### 1. `.env` 체크리스트가 비어 있다
+
+교안은 `.dockerignore`에 `.env`를 넣으라고 한다. 워커에는 없다. 대신 이 Dockerfile은 폴더를 통째로 복사하지 않고, 필요한 파일 이름을 하나씩 적어서 복사한다.
+
+```mermaid
+flowchart LR
+  subgraph A[보통 방식: 폴더 통째로 복사]
+    direction TB
+    A1[코드] --> AI[(이미지)]
+    A2[.env 같은 파일] --> AI
+  end
+  subgraph B[닷츠고 워커: 이름 적은 파일만]
+    direction TB
+    B1[코드 5개] --> BI[(이미지)]
+    B2[다른 파일] -.->|안 들어감| BX[이미지 밖]
+  end
+```
+
+정말 그런지 확인하려고 목록에 없는 파일을 하나 넣고 빌드했다. 이미지 안에는 그 파일이 없었다(`No such file or directory`). `.env`로 직접 시험하려 했지만 내 컴퓨터의 보호 설정이 `.env` 파일 만들기를 막아서, 다른 이름의 파일로 대신했다.
+
+### 2. README를 바꿔도 캐시 실험이 안 된다
+
+도커 이미지는 층을 쌓듯 만든다. 위층이 그대로면 저장해 둔 것(캐시)을 쓰고, 바뀐 층부터 아래로 다시 만든다. 교안은 README를 고쳐서 어느 층부터 다시 만드는지 보라고 한다.
+
+워커에서는 README를 바꿔도 아홉 층이 전부 캐시로 지나갔다. README가 이미지에 아예 안 들어가기 때문이다. 그래서 코드 파일을 한 줄 바꿔서 다시 했다.
+
+```mermaid
+flowchart TB
+  L1[1층 베이스 이미지<br/>11.3초] --> L2[2층 백신 설치<br/>10.7초]
+  L2 --> L3[3-6층 사용자 · 설정 파일]
+  L3 --> L4[7층 라이브러리 설치<br/>2.8초]
+  L4 --> L5[8층 코드 복사]
+  L5 --> L6[9층 바이러스 목록 받기<br/>31.7초]
+  style L5 fill:#ffe9b3,stroke:#c98a00
+  style L6 fill:#ffd2cc,stroke:#c0392b
+```
+
+여기서 교안과 다른 점이 보였다. 오래 걸리는 층은 위에, 자주 바뀌는 코드는 아래에 두라고 배웠다. 그런데 이 워커는 가장 오래 걸리는 "바이러스 목록 받기"가 코드 복사보다 아래에 있다.
+
+| 해 본 것 | 걸린 시간 |
 | --- | --- |
-| 워커가 5분 넘게 답하지 않음 | 시스템 알림(멈춤) |
-| 서버에 워커 주소가 없어 사진이 백신을 거치지 않음 | 시스템 알림(주의) |
-| 백신 서명이 3일 넘게 갱신되지 않음 | 시스템 알림(주의) |
-| 밀린 사진 검사를 3번 연달아 처리하지 못함 | 시스템 알림(멈춤) |
-| 검사를 못 끝냈거나 차단한 사진과 닮아 멈춘 사진 | 운영 대기 사진 (다시 검사·버리기, 공개·차단) |
+| 처음 빌드 | 63초 |
+| 아무것도 안 바꾸고 다시 빌드 | 2초 |
+| README만 바꾸고 다시 빌드 | 9층 모두 캐시 |
+| 코드 한 줄 바꾸고 다시 빌드 | 30초 (바이러스 목록을 다시 받느라 28.4초) |
 
-워커가 새로 뜨는 1-2분 동안은 알림이 뜨지 않고, 문제가 풀리면 알림도 저절로 내려간다. 아래에서 로컬로 확인한 `/ready`의 `x-dots-signature-hours`가 세 번째 알림의 근거가 되는 값이다.
+목록 받기를 코드 위로 올리면 빨라지겠지만, 그러면 이미지 안의 바이러스 목록이 더 오래된 채로 남을 수 있다. 어느 쪽이 나은지는 재 보지 않아서 Dockerfile은 그대로 두었다.
 
-## 교안대로 안 된 것, 여기서 돌려 본 결과
+### 3. 다시 배포하지 않고 내 맥에서 확인했다
 
-### `.dockerignore`에 `.env`가 없다
+워커는 시험용 서버(staging) 없이 실제 서비스 하나뿐이다. 다시 배포하면 지금 올라오는 사진 검사에 바로 영향을 준다. 그래서 같은 이미지를 내 맥에서 띄워서, 배포 뒤에 하는 점검을 똑같이 했다. 비밀값은 시험용으로 새로 만든 값을 썼다.
 
-교안 체크리스트는 `.dockerignore`에 `.env`가 있는지 보라고 한다. 워커의 `.dockerignore`에는 없다.
-
-```text
-$ cat .dockerignore
-node_modules
-test
-README.md
+```mermaid
+flowchart LR
+  subgraph M[내 맥 · 이번에 한 것]
+    direction TB
+    B[이미지 빌드] --> C[컨테이너 실행] --> S[점검 스크립트]
+  end
+  subgraph R[Cloud Run · 손대지 않음]
+    P[실제 사진 검사 워커]
+  end
 ```
 
-대신 이 Dockerfile은 `COPY . .`를 쓰지 않는다. 필요한 파일을 이름으로 하나씩 적는다. 정말 그런지 보려고 목록에 없는 파일을 하나 두고 빌드했다. (`.env`로 시험하려 했는데, 내 환경의 보호 훅이 `.env` 파일 쓰기를 막아서 다른 이름을 썼다.)
+| 보낸 것 | 결과 |
+| --- | --- |
+| 평범한 사진 | 깨끗함 (`clean`) |
+| 위치 정보가 든 사진 | 깨끗함, 새 사진에서 위치 정보가 지워짐 |
+| 시험용 바이러스 파일(EICAR) | 감염 (`infected`) |
+| 사진이 아닌 파일 | 사진 아님 (`invalid`) |
+| 서명 없이, 또는 틀린 서명으로 보내기 | 거절 (`401`) |
+| 컨테이너가 뜨고 응답하기까지 | 7초 |
 
-```text
-$ echo hello >> not-listed.txt
-$ docker build -q -t dots-photo-sanitizer:filetest .
-$ docker run --rm --entrypoint sh dots-photo-sanitizer:filetest -c 'ls -A /app; ls /app/not-listed.txt'
-clam.mjs
-entrypoint.sh
-node_modules
-package-lock.json
-package.json
-protocol.mjs
-reencode.mjs
-server.mjs
-ls: cannot access '/app/not-listed.txt': No such file or directory
-```
+EICAR는 백신 회사들이 시험할 때 쓰는 무해한 글자열이다. 백신이 컨테이너 안에서 실제로 바이러스를 잡는 것까지 확인했다. 점검 스크립트의 마지막 줄은 "모든 점검 항목이 기대와 같아요"였다.
 
-`/app`에는 적어 둔 파일만 있다. `test`, `README.md`, `Dockerfile`도 없다. 체크리스트 항목은 비어 있지만 막으려는 일은 막혀 있었다.
+### 4. 이미지가 교안 예제보다 크다
 
-### README를 바꿔도 캐시 실험이 안 된다
-
-교안은 `README.md`를 고치고 다시 빌드해서 어느 단계부터 새로 도는지 보라고 한다. 해 봤더니 아홉 단계가 전부 `CACHED`였다. README는 `.dockerignore`에도 있고 `COPY` 목록에도 없다. (빌드 출력에서 단계 이름과 결과만 추렸다.)
-
-```text
-[2/9] RUN apt-get update && apt-get install ... clamav ...          CACHED
-[3/9] RUN useradd --system --create-home --uid 10001 worker ...     CACHED
-[4/9] COPY clamd.conf freshclam.conf /etc/clamav/                   CACHED
-[5/9] WORKDIR /app                                                  CACHED
-[6/9] COPY package.json package-lock.json ./                        CACHED
-[7/9] RUN npm ci --omit=dev && npm cache clean --force              CACHED
-[8/9] COPY server.mjs reencode.mjs clam.mjs protocol.mjs ...        CACHED
-[9/9] RUN freshclam --quiet || true                                 CACHED
-```
-
-그래서 `server.mjs`에 빈 줄을 하나 더해 다시 빌드했다.
-
-```text
-[2/9] ~ [7/9]                                                       CACHED
-[8/9] COPY server.mjs reencode.mjs clam.mjs protocol.mjs ...        DONE 0.0s
-[9/9] RUN freshclam --quiet || true                                 DONE 28.4s
-```
-
-여기서 교안과 다른 점이 하나 더 보였다. 오래 걸리는 단계는 위에, 자주 바뀌는 코드는 아래에 두라고 배웠다. 그런데 이 워커는 백신 서명을 받는 `freshclam`이 코드 복사보다 아래에 있다. 코드 한 줄만 바꿔도 서명을 다시 받느라 재빌드가 30초 걸린다. 첫 빌드 63초 가운데 서명 받기만 31.7초였다.
-
-```text
-[1/9] FROM node:22-bookworm-slim                                    DONE 11.3s
-[2/9] RUN apt-get update && apt-get install ... clamav ...          DONE 10.7s
-[7/9] RUN npm ci --omit=dev && npm cache clean --force              DONE 2.8s
-[9/9] RUN freshclam --quiet || true                                 DONE 31.7s
-```
-
-아무것도 안 바꾸고 다시 빌드하면 2초다.
-
-### 다시 배포하는 대신 로컬 컨테이너로 확인했다
-
-워커는 staging 없이 실제 서비스 하나뿐이라, 다시 배포하면 지금 올라오는 사진 검사에 바로 영향을 준다. 그래서 6단원은 건너뛰고, 같은 이미지를 내 맥에서 띄워 배포 뒤에 하는 점검을 그대로 했다.
-
-```text
-$ docker run -d --name dots-psan -p 18080:8080 -e PHOTO_WORKER_SECRET="<시험용 값>" dots-photo-sanitizer:local
-$ docker logs dots-psan
-{"event":"freshclam_boot","code":0}
-{"event":"scanner_ready","ms":5014}
-{"event":"listening","port":8080}
-
-$ curl -s -i localhost:18080/ready | grep -i -E '^HTTP|x-dots-signature-hours'
-HTTP/1.1 200 OK
-x-dots-signature-hours: 22
-
-$ curl -s -o /dev/null -w '%{http_code}\n' -X POST --data-binary 'abc' -H 'content-type: image/jpeg' localhost:18080/sanitize
-401
-```
-
-띄운 뒤 `/health`가 200이 되기까지 7초 걸렸다. 서명 없이 보낸 요청은 401로 막혔다.
-
-워커 폴더에 있는 점검 스크립트 `smoke.mjs`는 원래 배포한 주소를 찌르는 용도다. 주소만 로컬로 바꿔 돌렸다. EICAR는 백신 업계가 시험용으로 쓰는 무해한 글자열이다.
-
-```text
-$ PHOTO_WORKER_URL=http://localhost:18080 PHOTO_WORKER_SECRET_FILE=<시험용 파일> node smoke.mjs
-상태 확인: 200 ok
-평범한 사진(준비 확인): 200 clean 서명=true ... ClamAV 1.4.6/28203/Sun Dec  6 06:28:47 2026
-위치 정보가 든 사진: 200 clean 서명=true ... → jpeg 24x40 exif=없음 기기이름=없음
-EICAR 파일 그대로(백신이 잡아야 함): 200 infected 서명=true 3ms
-사진 뒤에 EICAR(시험 서명은 파일 맨 앞만 봄): 200 clean 서명=true ...
-사진 앞머리 + EICAR: 200 invalid 서명=true 46ms
-사진이 아닌 것: 200 invalid 서명=true 3ms
-틀린 비밀값으로 서명: 401 - 서명=- 1ms
-서명 없이: 401
-
-[통과] 모든 점검 항목이 기대와 같아요.
-```
-
-friend-agent 때는 컨테이너 안의 프로그램이 실제로 일하는지를 응답 글자로만 봤다. 이번에는 백신이 EICAR를 `infected`로 잡는 것까지 확인했다. 위치 정보가 든 사진은 EXIF가 지워진 새 JPEG로 나왔다.
-
-### 이미지가 교안 예제보다 크다
-
-```text
-$ docker image ls dots-photo-sanitizer:local
-IMAGE                        ID             DISK USAGE   CONTENT SIZE
-dots-photo-sanitizer:local   5600a5518cc5        782MB          254MB
-```
-
-friend-agent는 500MB였다. 차이는 거의 백신과 그 서명에서 난다. 서명 폴더 `/var/lib/clamav`만 108MB다.
+friend-agent 이미지는 500MB였고, 이 워커는 782MB다. 그 안에서 바이러스 목록만 108MB를 차지한다.
 
 ## 과제 1, 2
 
-과제는 교안대로 했다.
+### 과제 1 · 컨테이너는 매번 새로 시작한다
 
-과제 1은 돌고 있는 컨테이너 안을 들여다보는 것이다.
+돌고 있는 컨테이너 안에 파일을 하나 만들고, 컨테이너를 멈춘 뒤 같은 이미지로 새로 띄웠다.
 
-```text
-$ docker exec dots-psan sh -c 'whoami; pwd; ls /app | tr "\n" " "; echo; ps -o pid,user,comm'
-worker
-/app
-clam.mjs entrypoint.sh node_modules package-lock.json package.json protocol.mjs reencode.mjs server.mjs
-    PID USER     COMMAND
-      1 worker   tini
-      7 worker   node
-     12 worker   clamd
-     79 worker   sh
-     88 worker   ps
-
-$ docker exec dots-psan sh -c 'echo hello > /tmp/note.txt; ls /tmp'
-clamd.sock
-node-compile-cache
-note.txt
-
-$ docker stop dots-psan        # 바로 끝남, 종료 코드 0
-# 같은 이미지로 새 컨테이너를 띄운 뒤
-$ docker exec dots-psan2 sh -c 'ls /tmp; cat /tmp/note.txt'
-node-compile-cache
-cat: /tmp/note.txt: No such file or directory
+```mermaid
+flowchart LR
+  I[(이미지)] --> C1[컨테이너 A<br/>note.txt 만듦]
+  C1 -->|멈춤| X[사라짐]
+  I --> C2[컨테이너 B<br/>note.txt 없음]
 ```
 
-79번 `sh`와 88번 `ps`는 방금 `docker exec`로 실행한 명령이다. 시작 스크립트의 `sh`는 `exec`로 `node`에게 자리를 넘겨서 목록에 없다. 컨테이너 안에서 만든 파일은 새 컨테이너에 없다.
+새 컨테이너에는 그 파일이 없었다. 컨테이너 안을 들여다보니 실행 사용자는 `worker`였고, 맨 앞 프로세스 `tini` 아래에서 앱(`node`)과 백신(`clamd`)이 함께 돌고 있었다. 멈추라는 명령에는 바로 정상 종료했다.
 
-과제 2는 캐시 없이 같은 Dockerfile로 두 번 빌드해 비교하는 것이다. 두 이미지에서 같은 명령을 돌린 출력을 한데 모았다.
+### 과제 2 · 같은 Dockerfile이어도 다른 이미지
 
-```text
-빌드 a  50초  id=sha256:b818589cf2ff2d2a09c3...
-빌드 b  35초  id=sha256:578a2b1886cd4bea9ef7...
+캐시 없이 두 번 빌드해 비교했다.
 
-npm ls 해시      a, b 모두 8797bbcf5a3bd4c345b290c4ed2bb211
-clamav 패키지    a, b 모두 1.4.6+dfsg-0+deb12u1
-백신 서명        a, b 모두 main 63 / daily 28203 / bytecode 339
-```
+| 비교 | 첫 번째 | 두 번째 |
+| --- | --- | --- |
+| 이미지 ID | `b818589c…` | `578a2b18…` (다름) |
+| 설치된 라이브러리 | 같음 | 같음 |
+| 백신 버전 | 1.4.6 | 같음 |
+| 바이러스 목록 번호 | 28203 | 같음 |
 
-이미지 ID는 달랐고 안의 내용은 같았다. 몇 분 간격이라 그렇다. 이 워커는 빌드할 때 백신 서명까지 받기 때문에, 빌드한 날이 다르면 daily 번호부터 달라질 수 있다.
+몇 분 간격이라 안의 내용은 같았다. 바이러스 목록은 매일 바뀌기 때문에, 날을 달리해 빌드하면 이 번호부터 달라질 수 있다.
 
 ## 남은 것
 
-- 내 맥에서 만든 이미지는 arm64다. Cloud Run에서 도는 이미지는 Cloud Build가 amd64로 따로 만든다.
-- `freshclam` 줄을 코드 복사 위로 올리면 재빌드는 빨라지지만, 이미지 안 서명은 더 오래된 것이 남을 수 있다. 어느 쪽이 나은지는 재 보지 않았고 Dockerfile도 그대로 두었다.
-- 워커에는 staging이 없어서 배포 시험은 하지 않았다.
+- 내 맥에서 만든 이미지와 Cloud Run에서 도는 이미지는 칩 종류가 달라(arm64, amd64) 따로 만들어진다.
+- 바이러스 목록 받기 줄의 위치는 그대로 두었다.
+- 시험용 서버가 없어서 배포 시험은 하지 않았다.
 
 ## 정리
 
-운영 중인 서비스로도 교안은 따라갈 수 있었다. 배포 단원만 빼면 전부 내 맥 안에서 끝났다.
+운영 중인 서비스로도 교안을 따라갈 수 있었다. 배포 단원만 빼면 전부 내 맥 안에서 끝났다.
 
-체크리스트에 빈칸이 있으면 그 항목이 막으려는 일이 실제로 막혀 있는지 돌려 보고 판단했다. `.env`가 그랬다. 줄 순서는 빌드 로그의 단계별 시간을 보면 바로 드러났다. 운영에서 생기는 문제는 관리자 대시보드의 시스템 알림으로 본다.
+체크리스트에 빈칸이 있어도 바로 틀렸다고 보지 않았다. 그 항목이 막으려는 일이 실제로 막혀 있는지 돌려 보고 판단했다. 층 순서는 단계별 빌드 시간을 보니 바로 드러났다. 운영 중 문제는 서버 기록을 뒤지지 않아도 관리자 대시보드에서 보인다.
