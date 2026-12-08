@@ -1,9 +1,13 @@
-/* GGG 학습 기록의 아이보리 본문과 그레이 패널 */
+/* GGG 학습 기록의 라이트 및 다크 팔레트 */
 :root,
 :root[data-bs-theme="light"] {
   --ggg-paper: #f3efe6;
   --ggg-panel-bg: #d8d9db;
   --ggg-panel-line: #bfc2c6;
+  --ggg-tag-bg: #e4e6e8;
+  --ggg-quote-bg: #e7e3d9;
+  --ggg-table-head: #e1dbd0;
+  --ggg-diagram-bg: #f9f5ec;
   --ggg-ink: #282c32;
   --ggg-accent: #254e76;
   --ggg-line: #d6d0c5;
@@ -38,6 +42,56 @@
   --blockquote-text-color: #3c4653;
   --tb-odd-bg: #ede8de;
   --tb-border-color: var(--ggg-line);
+}
+
+:root[data-bs-theme="dark"] {
+  --ggg-paper: #1a1c1f;
+  --ggg-panel-bg: #212428;
+  --ggg-panel-line: #3d4148;
+  --ggg-tag-bg: #2b2e34;
+  --ggg-quote-bg: #242831;
+  --ggg-table-head: #2e3136;
+  --ggg-diagram-bg: #202328;
+  --ggg-ink: #efede8;
+  --ggg-accent: #9fcafe;
+  --ggg-line: #3d4148;
+  --main-bg: var(--ggg-paper);
+  --main-border-color: var(--ggg-line);
+  --text-color: #e6e4df;
+  --text-muted-color: #b8bcc4;
+  --text-muted-highlight-color: #d0d3d8;
+  --heading-color: var(--ggg-ink);
+  --label-color: #c4c9d0;
+  --link-color: var(--ggg-accent);
+  --link-underline-color: #526b8b;
+  --sidebar-bg: #25282c;
+  --sidebar-border-color: var(--ggg-panel-line);
+  --sidebar-active-color: #d1e4ff;
+  --sidebar-muted-color: #c4c9d0;
+  --sidebar-hover-bg: #303640;
+  --site-title-color: var(--ggg-ink);
+  --site-subtitle-color: #b8bcc4;
+  --sidebar-btn-color: #c8cdd5;
+  --sidebar-btn-bg: #1c1e22;
+  --topbar-bg: rgb(26 28 31 / 96%);
+  --topbar-text-color: #c4c9d0;
+  --search-border-color: #49515b;
+  --search-icon-color: #b8bcc4;
+  --input-focus-border-color: #9fcafe;
+  --card-bg: #24272b;
+  --card-hover-bg: #2d3239;
+  --post-list-text-color: #c4c9d0;
+  --blockquote-border-color: #6889b2;
+  --blockquote-text-color: #d5d9e2;
+  --tb-odd-bg: #272b31;
+  --tb-even-bg: #1e2024;
+  --highlight-bg-color: #17191c;
+  --code-header-text-color: #aeb4be;
+  --code-header-icon-color: #aeb4be;
+}
+
+:root[data-bs-theme="dark"] #sidebar .nav-item.active .nav-link {
+  background-color: #2d4b6b;
 }
 
 body {
@@ -134,7 +188,7 @@ h1, h2, h3, h4, #sidebar .site-title {
 }
 
 #panel-wrapper .post-tag {
-  background-color: #e4e6e8;
+  background-color: var(--ggg-tag-bg);
   border-color: var(--ggg-panel-line);
 }
 
@@ -157,7 +211,7 @@ main article .content {
 
 main article .content blockquote {
   padding: .65rem .95rem;
-  background-color: #e7e3d9;
+  background-color: var(--ggg-quote-bg);
   border-radius: 0 .55rem .55rem 0;
 }
 
@@ -166,7 +220,7 @@ main article .content blockquote > :last-child {
 }
 
 main article .content table thead th {
-  background-color: #e1dbd0;
+  background-color: var(--ggg-table-head);
   color: var(--ggg-ink);
 }
 
@@ -175,7 +229,7 @@ main article .content :is(.highlight, .mermaid) {
 }
 
 main article .content .mermaid {
-  background-color: #f9f5ec;
+  background-color: var(--ggg-diagram-bg);
   padding: clamp(.35rem, 1vw, .8rem);
   overflow-x: auto;
 }
