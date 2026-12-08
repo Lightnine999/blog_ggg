@@ -1,39 +1,42 @@
-/* GGG 학습 기록의 라이트 테마 */
+/* GGG 학습 기록의 아이보리 본문과 그레이 패널 */
 :root,
 :root[data-bs-theme="light"] {
-  --ggg-paper: #f5f7fb;
-  --ggg-ink: #202e42;
-  --ggg-accent: #24569c;
-  --ggg-line: #dce5f0;
+  --ggg-paper: #f3efe6;
+  --ggg-panel-bg: #d8d9db;
+  --ggg-panel-line: #bfc2c6;
+  --ggg-ink: #282c32;
+  --ggg-accent: #254e76;
+  --ggg-line: #d6d0c5;
   --main-bg: var(--ggg-paper);
   --main-border-color: var(--ggg-line);
-  --text-color: #344257;
-  --text-muted-color: #5b687a;
+  --text-color: #363b42;
+  --text-muted-color: #50555d;
   --heading-color: var(--ggg-ink);
-  --label-color: #4d5d72;
+  --label-color: #454b54;
   --link-color: var(--ggg-accent);
-  --link-underline-color: #b3c8e4;
-  --sidebar-bg: #e9eff8;
-  --sidebar-border-color: #d5dfed;
-  --sidebar-active-color: #1b4987;
-  --sidebar-muted-color: #42536b;
-  --sidebar-hover-bg: #d9e6f8;
+  --link-underline-color: #a3afbc;
+  --sidebar-bg: #cdd0d3;
+  --sidebar-border-color: #b6bac0;
+  --sidebar-active-color: #203f61;
+  --sidebar-muted-color: #363d46;
+  --sidebar-hover-bg: #b9c2cc;
   --site-title-color: var(--ggg-ink);
-  --site-subtitle-color: #4d607c;
-  --sidebar-btn-color: #465c78;
-  --topbar-bg: rgb(245 247 251 / 96%);
-  --topbar-text-color: #42536b;
-  --search-border-color: #cdd9e8;
-  --search-icon-color: #526782;
-  --input-focus-border-color: #4c76ad;
-  --card-bg: #fff;
-  --card-hover-bg: #f1f6ff;
+  --site-subtitle-color: #444d58;
+  --sidebar-btn-color: #414a55;
+  --sidebar-btn-bg: #dadddf;
+  --topbar-bg: rgb(243 239 230 / 96%);
+  --topbar-text-color: #454b54;
+  --search-border-color: #c9c4b9;
+  --search-icon-color: #505862;
+  --input-focus-border-color: #44688e;
+  --card-bg: #f9f5ec;
+  --card-hover-bg: #ebe7de;
   --card-shadow: none;
-  --post-list-text-color: #475972;
+  --post-list-text-color: #464b53;
   --toc-highlight: var(--ggg-accent);
-  --blockquote-border-color: #7399cc;
-  --blockquote-text-color: #3e5370;
-  --tb-odd-bg: #eef3fb;
+  --blockquote-border-color: #77899d;
+  --blockquote-text-color: #3c4653;
+  --tb-odd-bg: #ede8de;
   --tb-border-color: var(--ggg-line);
 }
 
@@ -115,14 +118,23 @@ h1, h2, h3, h4, #sidebar .site-title {
   line-height: 1.65;
 }
 
-#panel-wrapper .access > section,
-#panel-wrapper .access-lastmod {
-  border-color: var(--ggg-line);
+/* Chirpy는 1200px부터 오른쪽 패널을 표시한다. */
+@media (min-width: 1200px) {
+  #panel-wrapper {
+    background-color: var(--ggg-panel-bg);
+    border-inline-start: 1px solid var(--ggg-panel-line);
+    --main-border-color: var(--ggg-panel-line);
+  }
+
+  #panel-wrapper .access > section,
+  #panel-wrapper .access-lastmod {
+    border-color: var(--ggg-panel-line);
+  }
 }
 
 #panel-wrapper .post-tag {
-  background-color: #eaf1fc;
-  border-color: #d4e1f2;
+  background-color: #e4e6e8;
+  border-color: var(--ggg-panel-line);
 }
 
 main article header h1 {
@@ -144,7 +156,7 @@ main article .content {
 
 main article .content blockquote {
   padding: .65rem .95rem;
-  background-color: #eaf1fb;
+  background-color: #e7e3d9;
   border-radius: 0 .55rem .55rem 0;
 }
 
@@ -153,7 +165,7 @@ main article .content blockquote > :last-child {
 }
 
 main article .content table thead th {
-  background-color: #e4edf9;
+  background-color: #e1dbd0;
   color: var(--ggg-ink);
 }
 
@@ -162,7 +174,7 @@ main article .content :is(.highlight, .mermaid) {
 }
 
 main article .content .mermaid {
-  background-color: #fff;
+  background-color: #f9f5ec;
   padding: clamp(.35rem, 1vw, .8rem);
   overflow-x: auto;
 }
