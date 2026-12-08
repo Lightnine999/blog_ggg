@@ -123,6 +123,7 @@ h1, h2, h3, h4, #sidebar .site-title {
   #panel-wrapper {
     background-color: var(--ggg-panel-bg);
     border-inline-start: 1px solid var(--ggg-panel-line);
+    --main-bg: var(--ggg-panel-bg);
     --main-border-color: var(--ggg-panel-line);
   }
 
