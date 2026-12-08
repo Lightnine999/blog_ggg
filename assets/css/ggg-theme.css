@@ -124,8 +124,13 @@ h1, h2, h3, h4, #sidebar .site-title {
   display: block;
   width: 4.75rem;
   height: 1rem;
+  box-sizing: content-box;
   margin-bottom: .65rem;
-  background: url("../img/dotsgo-wordmark.svg") left center / contain no-repeat;
+  padding: .2rem .4rem;
+  border: 1px solid #b4aea4;
+  border-radius: .3rem;
+  background: #ded9d0 url("../img/dotsgo-wordmark.svg?v=2") center / contain no-repeat content-box;
+  background-clip: border-box;
 }
 
 #sidebar .site-title {

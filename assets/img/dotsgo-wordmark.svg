@@ -20,7 +20,7 @@
     </mask>
   </defs>
   <g mask="url(#medium)" fill-rule="evenodd">
-    <use href="#dots" fill="#efede8"/>
+    <use href="#dots" fill="#0d0e11"/>
     <use href="#go" fill="#eb5528"/>
   </g>
   <circle cx="110.1" cy="31.05" r="5.18" fill="#eb5528"/>
