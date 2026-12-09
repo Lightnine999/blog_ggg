@@ -9,6 +9,8 @@ description: "VFX에서 컨펌 난 파일을 다시 렌더 걸 이유가 있을�
 
 ## CHAPTER 1. 한 번 만든 이미지로 배포하기
 
+**바로 보기** · [Artifact Registry에서 이미지 찾기](#artifact-registry) · [Tag와 Digest 비교](#tag-and-digest) · [실제 배포값 대조](#deployment-record)
+
 VFX 작업을 하다 보면 `Animation_v001`, `v002`, `v003`… 계속 올라간다.
 
 자! v003 렌더본으로 감독님 컨펌이 났다. 그럼 납품할 때 그 파일을 주면 되는데 굳이 다시 렌더를 걸어서 준다? 중간에 누가 레퍼런스 파일 하나라도 바꿔 놨으면?
@@ -35,7 +37,8 @@ flowchart TD
 
 이번엔 GitHub Actions에서 먼저 만들어 놓고 운영 배포 때는 **빌드 단계를 뺀다.** 이걸 이미지 승격(Image Promotion)이라고 한다.
 
-## CHAPTER 2. GitHub가 있는데 왜 또 저장소가 필요할까?
+## CHAPTER 2. Artifact Registry — GitHub가 있는데 왜 또 저장소가 필요할까?
+{: #artifact-registry }
 
 **Artifact Registry(아티팩트 레지스트리)**는 Google Cloud에서 제공하는 소프트웨어 빌드 결과물 저장 및 관리 서비스.
 
@@ -67,6 +70,26 @@ flowchart TD
 ```
 
 여기서 저장소 이름은 `backend-images`다. `dotsgo-api`는 이미지 이름이다. 위 그림에서 태그는 네 개인데 이미지는 세 개다. 한 이미지에 이름표를 두 개 붙일 수도 있다.
+
+### 교안에 나온 이미지 주소 읽기
+
+`us-central1-docker.pkg.dev/my-proj/agent-images/friend-agent:3f9a2c1`
+
+| 주소를 나눠 보면 | 이 실습에서 가리키는 것 |
+| --- | --- |
+| `us-central1-docker.pkg.dev` | 레지스트리 호스트. 앞부분은 리전 |
+| `my-proj` | Google Cloud 프로젝트 ID |
+| `agent-images` | 우리가 이미지를 올릴 Docker 저장소 |
+| `friend-agent` | 그 저장소에 쌓이는 이미지 이름 |
+| `:3f9a2c1` | 이 이미지에 붙인 커밋 SHA 태그의 축약 예시 |
+
+**콘솔에서는 어디를 열지?** Google Cloud → Artifact Registry → 저장소 → `agent-images` → `friend-agent`. 버전 목록에서 찾고 싶은 커밋의 태그를 고르고, 그 줄의 `sha256:…` 값을 본다. 태그 칸이 비어 있어도 이미지 버전은 남아 있을 수 있다.
+
+터미널에서는 아래 한 줄. `my-proj`를 내 프로젝트 ID로 바꾸면 한 이미지의 **Digest와 거기에 붙은 Tag**를 같이 볼 수 있다. [Google Cloud 이미지 관리 문서](https://docs.cloud.google.com/artifact-registry/docs/docker/manage-images)
+
+```bash
+gcloud artifacts docker images list us-central1-docker.pkg.dev/my-proj/agent-images/friend-agent --include-tags
+```
 
 ### 이미지를 만들고 배포할 때 쓰는 말
 
@@ -131,7 +154,17 @@ flowchart TD
 
 장애가 발생한 코드와 이전 정상 코드를 찾아서 비교할 수 있고 특정 시점의 소스코드도 복원할 수 있다. 그럼 그 코드로 만든 Docker 이미지는 어떻게 찾지?
 
-## CHAPTER 4. Commit SHA와 Digest의 차이
+## CHAPTER 4. Tag와 Digest — 이미지 이름표와 실제 배포본
+{: #tag-and-digest }
+
+| 궁금한 점 | Tag · 태그 | Digest · 다이제스트 |
+| --- | --- | --- |
+| 주소에서 어떻게 생겼나? | `friend-agent:v1.4.2`처럼 콜론 뒤에 이름 | `friend-agent@sha256:ab12…`처럼 골뱅이 뒤에 지문 |
+| 누가 정하나? | 사람이나 빌드 도구가 붙인다 | 이미지의 매니페스트 또는 인덱스 내용으로 계산한다 |
+| 다음 빌드를 올리면? | 변경 가능한 태그라면 다른 이미지로 옮길 수 있다 | 참조한 내용이 달라지면 값도 달라진다 |
+| 이 교안에서는 언제 쓰나? | Git 커밋 SHA를 태그로 붙여 코드에서 이미지를 찾을 때 | 스테이징에서 통과한 이미지를 운영에 그대로 지정할 때 |
+
+**Commit SHA와 Digest는 왜 둘 다 필요한가?** 하나는 소스코드 쪽에서, 하나는 빌드 결과물 쪽에서 계산한다. 둘을 이어 주려고 Actions가 Commit SHA를 이미지의 Tag로 붙인다.
 
 ```mermaid
 flowchart TD
@@ -171,7 +204,13 @@ flowchart TD
 
 **월요일에 `latest`로 배포하고 화요일에 다른 이미지를 `latest`로 올렸다. 그럼 월요일에 돌던 Cloud Run도 바뀌나?**
 
-안 바뀐다. 월요일 리비전은 배포할 때 정해진 이미지를 계속 사용한다. 화요일에 같은 이름으로 다시 배포하면 그때는 새 이미지가 잡힐 수 있다.
+| 시점 | Registry에서 `latest`가 가리키는 곳 | 월요일에 만든 운영 리비전 |
+| --- | --- | --- |
+| 월요일 · A를 올리고 운영에 배포 | A · `sha256:aaaa…` | A 실행 |
+| 화요일 · B를 같은 태그로 Push | B · `sha256:bbbb…` | 계속 A 실행 |
+| 화요일 · `latest`로 새 운영 리비전 배포 | B · `sha256:bbbb…` | 기존 리비전은 A. 새 리비전은 B 실행 |
+
+Cloud Run은 배포 시점에 태그가 가리키는 Digest를 리비전에 고정한다. 그래서 화요일에 월요일 컨펌본을 다시 배포하려면 월요일에 기록해 둔 `@sha256:aaaa…`를 지정한다. 실제 배포에는 전체 값을 쓴다. [Cloud Run 이미지 배포 문서](https://docs.cloud.google.com/run/docs/deploying)
 
 그리고 이미지가 같아도 DB나 환경변수가 다르면 결과는 달라질 수 있다. Digest로 확인한 건 어디까지나 이미지다.
 
@@ -274,17 +313,29 @@ Cloud Run에서도 v가 붙고 안 붙고는 이름 짓는 방식이다. 이번 
 | ⑤ | Staging · Production | 승인할 때 기록한 Digest와 실제 운영 이미지의 Digest가 같은지 |
 | ⑥ | Cloud Run | 문제가 있는 배포라면 이전 정상 리비전으로 트래픽 복구 |
 
-### 다섯 칸으로 연결해 보기
+### 실습 기록으로 Commit SHA · Tag · Digest · Revision · /version 연결하기
+{: #deployment-record }
 
-예시라서 SHA와 Digest는 짧게 줄였다.
+12월 7일 `friend-agent` 실습 때 남겨 둔 연결표다. SHA와 Digest는 비교하기 쉽게 앞 12자리만 적었다.
 
-| Commit SHA | 이미지 Tag | Digest | Revision | `/version` |
-| --- | --- | --- | --- | --- |
-| `f1a2b3c` | `f1a2b3c` | `sha256:12cd…` | 운영 002 | `f1a2b3c` |
-| `9e8d7c6` | `9e8d7c6` | `sha256:ab12…` | 시험 015 | `9e8d7c6` |
-| `9e8d7c6` | `9e8d7c6` | `sha256:ab12…` | 운영 003 | `9e8d7c6` |
+| 환경 · 배포 방식 | 원본 Commit SHA | 이미지 Tag | 이미지 Digest 앞 12자리 | Cloud Run Revision | `/version`의 커밋 |
+| --- | --- | --- | --- | --- | --- |
+| Staging | `3eec7ea98c2d` | `3eec7ea98c2d…` | **`751298707563`** | `friend-agent-staging-00012-g9v` | `3eec7ea98c2d` |
+| Production · 기존 소스 배포 | `91c01b5ad410` | 태그 없음 | `84d83aad780c` | `friend-agent-00020-vhh` | `91c01b5ad410` |
+| Production · Actions로 승격 | `3eec7ea98c2d` | `3eec7ea98c2d…` | **`751298707563`** | `friend-agent-00021-jdq` | `3eec7ea98c2d` |
+| Production · 같은 이미지로 수동 배포 | `3eec7ea98c2d` | `3eec7ea98c2d…` | **`751298707563`** | `friend-agent-00022-8tk` | `3eec7ea98c2d` |
 
-시험 015와 운영 003은 이름이 다르다. 그런데 Digest를 보니 같은 이미지다. 운영 003에서 문제가 생기면 이전에 정상으로 확인한 운영 002로 트래픽을 돌린다. 이게 롤백(Rollback)이다.
+운영 00020은 시험본과 지문이 달랐다. 승격 후 00021은 시험본과 지문이 같아졌다. 같은 이미지로 한 번 더 배포했더니 00022가 생겼다. **리비전 번호가 올라가도 이미지 자체는 같을 수 있다.**
+
+### GitHub Actions에서 실제로 달라진 부분
+
+| 워크플로 위치 | 하는 일 | 확인할 값 |
+| --- | --- | --- |
+| Staging 브랜치 | Docker 인증 → `docker build` → `docker push` | `friend-agent:<커밋 SHA>`로 Registry에 올라갔나? |
+| `main` 브랜치 | 트래픽을 받는 staging 리비전에서 `status.imageDigest`와 `COMMIT_SHA` 읽기 | 운영 실행 기록에서 이미지 빌드 단계가 건너뛰어졌나? |
+| Cloud Run 배포 | `image:`에 이미지 주소를 넣고 원본 `COMMIT_SHA`도 함께 전달 | 운영 리비전 상세의 Digest와 `/version`이 각각 시험본과 일치하나? |
+
+실제 운영 워크플로를 실행한 `main` 커밋은 `49be458`이었다. 그런데 운영 앱이 돌려준 커밋은 `3eec7ea98c2d`다. 앞의 값은 **배포를 시작한 커밋**, 뒤의 값은 **시험을 통과한 이미지를 만든 커밋**이다. 이 차이까지 연결해서 보니 왜 다섯 칸을 적었는지 이해가 됐다.
 
 한 가지 더. `/version`은 교안 앱에서 만든 확인용 주소다. 이미지만 바꾸고 버전 환경변수는 그대로 놔두면 엉뚱한 커밋이 찍힌다. 승격할 때는 이미지를 **처음 만든 커밋**을 같이 넘겨야 한다.
 
@@ -305,6 +356,8 @@ Cloud Run에서도 v가 붙고 안 붙고는 이름 짓는 방식이다. 이번 
 이미지가 15개고 그중 6개가 7일이 지났다면? 6개를 지우면 9개밖에 안 남는다. 보관 조건이 우선이라 **5개만 삭제**된다.
 
 먼저 Dry Run으로 삭제 대상만 확인한다. 운영 중인 이미지와 다시 배포할 정상본이 남는지 보고 실제 적용한다. 하루에 몇 번씩 배포하면 최근 10개가 며칠 치도 안 될 수 있다.
+
+교안에서 직접 만든 이미지는 `agent-images`에, 예전 소스 배포로 쌓인 이미지는 `cloud-run-source-deploy`에 있다. 정리 정책은 저장소별로 확인한다. Dry Run을 켠 뒤 백그라운드 평가가 끝나면 삭제 예정 기록을 보고, 남기려던 정상본이 보호되는지 확인한다.
 
 기존 리비전으로 트래픽을 돌리는 것과, 예전 이미지를 다시 꺼내 새로 배포하는 것도 구분해야 한다. 후자를 위해 Registry에 정상본을 남겨 둔다.
 
