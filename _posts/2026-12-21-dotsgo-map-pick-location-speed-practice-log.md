@@ -1,6 +1,6 @@
 ---
 title: "닷츠고 지도에서 찍기, 내 위치로 바로 들어가게 하기"
-date: 2026-12-21 17:40:00 +0900
+date: 2026-12-21 10:00:00 +0900
 categories: [AI, 실습]
 tags: [capacitor, geolocation, 성능, 캐시, 위치정보, 개인정보, android, ios, 닷츠고, claude-code, 학습일지]
 mermaid: true
